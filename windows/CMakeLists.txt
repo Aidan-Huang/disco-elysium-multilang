@@ -70,7 +70,10 @@ set_target_properties(version PROPERTIES
     PREFIX ""
 )
 
-target_include_directories(version PRIVATE src)
+target_include_directories(version PRIVATE
+    src
+    ${minhook_SOURCE_DIR}/include
+)
 target_compile_definitions(version PRIVATE
     NOMINMAX
     WIN32_LEAN_AND_MEAN
