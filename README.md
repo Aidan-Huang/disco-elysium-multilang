@@ -2,6 +2,22 @@
 
 突破《极乐迪斯科》（Disco Elysium）原版仅支持 2 种语言快速切换的限制，在 **macOS、Windows 以及 Linux / Steam Deck（Proton）** 上均可随时自定义快捷键，一键直达或循环切换游戏支持的全部 13 种语言。
 
+## 效果预览
+
+### 游戏内悬浮快捷键设置面板（按 `F9` / 手柄 `LB+RB+View` 随时呼出）
+
+![游戏内悬浮快捷键设置面板](docs/screenshots/ingame-overlay.jpg)
+
+### 实时多语言一键切换效果（带右上角轻量提示 Toast）
+
+| 简体中文 | English |
+| :---: | :---: |
+| ![简体中文](docs/screenshots/lang-zh.jpg) | ![English](docs/screenshots/lang-en.jpg) |
+
+| 日本語 | Français |
+| :---: | :---: |
+| ![日本語](docs/screenshots/lang-ja.jpg) | ![Français](docs/screenshots/lang-fr.jpg) |
+
 ## 功能特性
 
 - **动态识别全语种**：直接读取游戏内 `LanguageListProvider` 支持的所有语言（English、简体中文、繁體中文、日本語、한국어、Français、Deutsch、Español、Português (Br)、Русский、Polski、Türkçe、العربية 等）。
