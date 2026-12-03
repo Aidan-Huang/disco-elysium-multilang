@@ -26,14 +26,14 @@
 
 1. 克隆本仓库并编译（或直接下载预编译包）：
    ```bash
-   git clone https://github.com/Aidan-Huang/disco-elysium-multilang-mac.git
-   cd disco-elysium-multilang-mac
+   git clone https://github.com/Aidan-Huang/disco-elysium-multilang.git
+   cd disco-elysium-multilang
    ./build.sh
    ```
 2. 在 Steam 库中右键 **Disco Elysium（极乐迪斯科）** → **属性…** → **通用**。
-3. 在 **启动选项** 中填入（将 `/path/to/disco-elysium-multilang-mac` 替换为实际路径；路径若含空格请用双引号包裹启动器路径）：
+3. 在 **启动选项** 中填入（将 `/path/to/disco-elysium-multilang` 替换为实际路径；路径若含空格请用双引号包裹启动器路径）：
    ```bash
-   /path/to/disco-elysium-multilang-mac/build/disco_steam_launcher %command%
+   /path/to/disco-elysium-multilang/build/disco_steam_launcher %command%
    ```
    > **注意**：macOS 版 Steam 不会通过 shell 解析启动选项，直接写 `DYLD_INSERT_LIBRARIES=... %command%` 会触发 `OS Error 260`。使用原生包装启动器 `disco_steam_launcher` 即可正常拉起并完整保留 Steam Overlay、成就与云存档。
 4. 正常从 Steam 启动游戏，按 **`F9`** 即可打开设置面板。
