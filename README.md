@@ -1,56 +1,91 @@
-# DiscoMultiLang — 《极乐迪斯科》macOS 全语种快速切换插件
+# DiscoMultiLang — 《极乐迪斯科》全平台多语言快速切换插件
 
-突破《极乐迪斯科》（Disco Elysium）原版仅支持 2 种语言快速切换的限制，在游戏中随时自定义快捷键，一键直达或循环切换游戏支持的全部语言。
+突破《极乐迪斯科》（Disco Elysium）原版仅支持 2 种语言快速切换的限制，在 **macOS、Windows 以及 Linux / Steam Deck（Proton）** 上均可随时自定义快捷键，一键直达或循环切换游戏支持的全部 13 种语言。
 
 ## 功能特性
 
-- **动态识别全语种**：自动读取游戏内 `LanguageListProvider` 支持的所有语言（English、简体中文、繁體中文、日本語、한국어、Français、Deutsch、Español、Português、Русский、Polski、Türkçe、العربية 等）。
-- **自动加载语言资源包 + 原生平滑过渡**：切换前自动调用 `LocalizationAssetBundlesManager.LoadBundlesForLanguage` 加载字体、图片与本地化词库，优先复用游戏原版 `SmoothLanguageSwitch` 过渡动画。
-- **游戏内原生悬浮设置面板**：默认按 **`F9`** 随时呼出/收起，支持：
-  - 为每种语言绑定任意单键或组合键（支持 `F1`–`F12`、字母、数字、符号 + `⌥`/`⌃`/`⇧`/`⌘`）。
-  - 自定义「上一个语言」（默认 `⌥[`）和「下一个语言」（默认 `⌥]`）循环热键，并可自由勾选哪些语言参与循环。
-  - 点击任意按键槽位即可录制新键（`Esc` 取消，`Delete` 清除绑定），自动检测并解除按键冲突。
-  - 每种语言均提供「切换」按钮，便于实时测试。
-- **右上角轻提示 Toast**：切换语言时短暂显示当前语言，不抢焦点、不遮挡对话框（可在面板内开关）。
-- **无侵入加载**：不修改 `disco.app` 内任何游戏文件，不影响原版 `L` 键双语切换、Steam 云存档与成就。
+- **动态识别全语种**：直接读取游戏内 `LanguageListProvider` 支持的所有语言（English、简体中文、繁體中文、日本語、한국어、Français、Deutsch、Español、Português (Br)、Русский、Polski、Türkçe、العربية 等）。
+- **自动加载语言资源包 + 原生平滑过渡**：切换前自动通过 `LocalizationAssetBundlesManager.LoadBundlesForLanguage` 加载目标语言的字体、图片与词库 AssetBundle，优先复用原版 `SmoothLanguageSwitch` 淡入淡出过渡动画。
+- **游戏内悬浮设置面板**：默认按 **`F9`**（Windows/Steam Deck 亦支持手柄 **`LB + RB + View`**）随时呼出/收起：
+  - 为每种语言绑定任意单键或组合键（支持 `F1`–`F12`、字母、数字、符号 + 修饰键）。
+  - 自定义「上一个语言」和「下一个语言」循环热键（默认 macOS `⌥[`/`⌥]`，Windows/Deck `Alt+[`/`Alt+]`），自由勾选参与循环的语言。
+  - **Windows / Steam Deck 原生手柄组合键**：内置 XInput 手柄快捷键支持（默认 `LB+RB+左/右十字键` 循环语言，`LB+RB+View` 开关面板），且可在面板内自定义录制或关闭；同时完美适配 Steam Deck 游戏模式（Gamescope）触控与手柄导航。
+  - 自动检测并解除按键冲突，支持在面板内点击「切换」按钮实时测试。
+- **右上角轻提示 Toast**：切语时短暂显示当前语言，不抢焦点、不遮挡对话框（可开关）。
+- **零外部运行时依赖**：无需 BepInEx、无需 .NET，不修改游戏本体任何文件，不影响原版 `L` 键双语切换、Steam 成就与云存档。
 
-## 安装与使用（Steam 启动选项 — 推荐）
+---
 
-1. 克隆本仓库并编译动态库：
+## 安装与使用
 
+> 预编译好的双端安装包可直接在本仓库 **Actions** 或 **Releases** 页面下载：
+> - macOS：`DiscoMultiLang-macOS-Universal.zip`
+> - Windows / Linux / Steam Deck：`DiscoMultiLang-Windows-SteamDeck-x64.zip`
+
+### 1. macOS（Apple Silicon & Intel Universal）
+
+1. 克隆本仓库并编译（或直接下载预编译包）：
    ```bash
    git clone https://github.com/Aidan-Huang/disco-elysium-multilang-mac.git
    cd disco-elysium-multilang-mac
    ./build.sh
    ```
-
-2. 在 Steam 库中右键点击 **Disco Elysium（极乐迪斯科）** → **属性…** → **通用**。
-3. 在 **启动选项** 中填入（将 `/path/to/disco-elysium-multilang-mac` 替换为你的实际路径，**注意：不要在开头直接写 `DYLD_INSERT_LIBRARIES=...`，macOS 版 Steam 不会经由 shell 解析环境变量赋值，直接写会报 `OS Error 260`**）：
-
+2. 在 Steam 库中右键 **Disco Elysium（极乐迪斯科）** → **属性…** → **通用**。
+3. 在 **启动选项** 中填入（将 `/path/to/disco-elysium-multilang-mac` 替换为实际路径；路径若含空格请用双引号包裹启动器路径）：
    ```bash
    /path/to/disco-elysium-multilang-mac/build/disco_steam_launcher %command%
    ```
+   > **注意**：macOS 版 Steam 不会通过 shell 解析启动选项，直接写 `DYLD_INSERT_LIBRARIES=... %command%` 会触发 `OS Error 260`。使用原生包装启动器 `disco_steam_launcher` 即可正常拉起并完整保留 Steam Overlay、成就与云存档。
+4. 正常从 Steam 启动游戏，按 **`F9`** 即可打开设置面板。
+   （卸载：清空 Steam 启动选项即可。）
 
-   > 若仓库路径包含空格，请用双引号包裹启动器路径：`"/path/with spaces/build/disco_steam_launcher" %command%`。
-   > 使用原生包装器 `disco_steam_launcher` 既可避免 macOS Steam 的 `OS Error 260`，又能保留 Steam Overlay、成就与云存档（不会被 macOS SIP 剥离环境变量）。
+### 2. Windows（10 / 11，64 位）
 
-4. 正常从 Steam 启动游戏即可。进入主菜单后右上角会出现「多语言插件已就绪」提示，随时按 **`F9`** 打开设置面板自定义按键。
+1. 下载 `DiscoMultiLang-Windows-SteamDeck-x64.zip` 解压得到 `version.dll`（或使用 Visual Studio / CMake 自行编译 `windows/` 目录）。
+2. 在 Steam 库中右键 **Disco Elysium** → **管理** → **浏览本地文件**，将 `version.dll` 直接复制到 `disco.exe` 同级目录。
+3. 无需修改任何启动选项，直接启动游戏！
+   - 按 **`F9`**（或手柄 **`LB + RB + View`**）打开游戏内设置面板。
+   - 默认循环切语快捷键：键盘 **`Alt+[`** / **`Alt+]`**，手柄 **`LB + RB + 十字键左/右`**。
+   - （卸载：删除游戏目录里的 `version.dll` 即可。）
 
-> 如果想从终端直接测试启动，也可以运行 `./launch_disco.sh`（注意：需保持 Steam 处于运行状态以通过 Steam 初始化）。
+### 3. Linux / Steam Deck（通过 Proton）
 
-## 配置文件与日志
+《极乐迪斯科》在 Steam Deck / Linux 上通过 Proton 运行 Windows 版，因此直接使用上述同一个 `version.dll`：
 
-- **快捷键配置**（自动保存，也支持手动编辑）：
-  `~/Library/Application Support/DiscoMultiLang/config.json`
-- **运行日志**（用于排障）：
-  `~/Library/Application Support/DiscoMultiLang/plugin.log`
+1. 切换到桌面模式，将 `version.dll` 复制到游戏根目录（`disco.exe` 旁边，默认路径通常在 `~/.local/share/Steam/steamapps/common/Disco Elysium/`）。
+2. 回到 Steam（桌面模式或游戏模式均可），右键 **Disco Elysium** → **属性…** → **通用** → **启动选项**，填入：
+   ```bash
+   WINEDLLOVERRIDES="version=n,b" %command%
+   ```
+3. 启动游戏即可在 **Steam Deck 游戏模式（Gamescope）** 下原生渲染设置面板和角落提示：
+   - **手柄直接操作**：默认按 **`LB + RB + View（双框键）`** 呼出面板，**`LB + RB + 十字键左/右`** 直接循环切换语言；面板打开时支持**触摸屏、触控板鼠标或十字键**操作，并可在面板中为任意语言录制专属手柄组合键。
+   - **配合 Steam Deck 背键（推荐进阶玩法）**：也可在面板里为常用语言绑定 `F1`、`F2`、`F3` 等键，再在 Steam 控制器布局中将 `L4` / `L5` / `R4` / `R5` 映射为对应按键，实现掌机单键瞬切！
+   - （卸载：清空启动选项并删除 `version.dll` 即可。）
 
-## 重新编译
+---
 
-```bash
-./build.sh
-```
+## 配置文件与日志路径
 
-## 卸载
+- **macOS**：
+  - 配置：`~/Library/Application Support/DiscoMultiLang/config.json`
+  - 日志：`~/Library/Application Support/DiscoMultiLang/plugin.log`
+- **Windows**：
+  - 配置：`%APPDATA%\DiscoMultiLang\config.json`
+  - 日志：`%APPDATA%\DiscoMultiLang\plugin.log`
+- **Steam Deck / Linux Proton**：
+  - 位于游戏的 Proton Prefix 目录内：`.../compatdata/632470/pfx/drive_c/users/steamuser/AppData/Roaming/DiscoMultiLang/`
 
-清空 Steam 中的「启动选项」即可彻底还原，如需清理配置可删除 `~/Library/Application Support/DiscoMultiLang`。
+---
+
+## 从源码编译
+
+- **macOS**：
+  ```bash
+  ./build.sh
+  ```
+- **Windows**（需 Visual Studio 2022 + CMake 3.20+）：
+  ```powershell
+  cmake -S windows -B windows/build -A x64
+  cmake --build windows/build --config Release
+  # 输出文件位于 windows\build\Release\version.dll
+  ```

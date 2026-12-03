@@ -1,0 +1,91 @@
+name: Build Cross-Platform Plugins
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: macOS (Universal arm64 + x86_64)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Universal dylib and Steam launcher
+        run: |
+          chmod +x build.sh launch_disco.sh
+          ./build.sh
+
+      - name: Package macOS release zip
+        run: |
+          mkdir -p dist/DiscoMultiLang-macOS
+          cp build/libDiscoMultiLang.dylib dist/DiscoMultiLang-macOS/
+          cp build/disco_steam_launcher dist/DiscoMultiLang-macOS/
+          cp launch_disco.sh dist/DiscoMultiLang-macOS/
+          cp README.md dist/DiscoMultiLang-macOS/
+          cd dist && zip -r ../DiscoMultiLang-macOS-Universal.zip DiscoMultiLang-macOS
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiscoMultiLang-macOS-Universal
+          path: DiscoMultiLang-macOS-Universal.zip
+
+  build-windows-steamdeck:
+    name: Windows & Steam Deck / Linux Proton (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (MSVC x64)
+        run: cmake -S windows -B windows/build -A x64
+
+      - name: Build version.dll (Release)
+        run: cmake --build windows/build --config Release --parallel
+
+      - name: Verify version.dll exports
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64
+          dumpbin /exports windows\build\Release\version.dll | findstr /C:"GetFileVersionInfoW" /C:"VerQueryValueW"
+
+      - name: Package Windows / Steam Deck zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/DiscoMultiLang-Windows-SteamDeck | Out-Null
+          Copy-Item windows/build/Release/version.dll dist/DiscoMultiLang-Windows-SteamDeck/
+          Copy-Item README.md dist/DiscoMultiLang-Windows-SteamDeck/
+          Compress-Archive -Path dist/DiscoMultiLang-Windows-SteamDeck/* -DestinationPath DiscoMultiLang-Windows-SteamDeck-x64.zip -Force
+
+      - name: Upload Windows / Steam Deck artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiscoMultiLang-Windows-SteamDeck-x64
+          path: DiscoMultiLang-Windows-SteamDeck-x64.zip
+
+  release:
+    name: Publish GitHub Release
+    needs: [ build-macos, build-windows-steamdeck ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/DiscoMultiLang-macOS-Universal/DiscoMultiLang-macOS-Universal.zip
+            artifacts/DiscoMultiLang-Windows-SteamDeck-x64/DiscoMultiLang-Windows-SteamDeck-x64.zip
+          generate_release_notes: true

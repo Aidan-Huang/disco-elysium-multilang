@@ -1,4 +1,9 @@
 build/
+windows/build/
+dist/
 *.dylib
+*.dll
 *.o
+*.obj
+*.zip
 .DS_Store
