@@ -25,11 +25,14 @@
    ```
 
 2. 在 Steam 库中右键点击 **Disco Elysium（极乐迪斯科）** → **属性…** → **通用**。
-3. 在 **启动选项** 中填入（将 `/path/to/disco-elysium-multilang-mac` 替换为你的实际路径）：
+3. 在 **启动选项** 中填入（将 `/path/to/disco-elysium-multilang-mac` 替换为你的实际路径，**注意：不要在开头直接写 `DYLD_INSERT_LIBRARIES=...`，macOS 版 Steam 不会经由 shell 解析环境变量赋值，直接写会报 `OS Error 260`**）：
 
    ```bash
-   DYLD_INSERT_LIBRARIES="/path/to/disco-elysium-multilang-mac/build/libDiscoMultiLang.dylib" %command%
+   /path/to/disco-elysium-multilang-mac/build/disco_steam_launcher %command%
    ```
+
+   > 若仓库路径包含空格，请用双引号包裹启动器路径：`"/path/with spaces/build/disco_steam_launcher" %command%`。
+   > 使用原生包装器 `disco_steam_launcher` 既可避免 macOS Steam 的 `OS Error 260`，又能保留 Steam Overlay、成就与云存档（不会被 macOS SIP 剥离环境变量）。
 
 4. 正常从 Steam 启动游戏即可。进入主菜单后右上角会出现「多语言插件已就绪」提示，随时按 **`F9`** 打开设置面板自定义按键。
 

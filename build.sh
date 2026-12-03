@@ -27,15 +27,15 @@ COMMON_FLAGS=(
     -framework Carbon
 )
 
-echo "[1/3] Compiling arm64 slice..."
+echo "[1/4] Compiling arm64 slice..."
 /usr/bin/clang++ -arch arm64 "${COMMON_FLAGS[@]}" "${SOURCES[@]}" \
     -o "$BUILD_DIR/libDiscoMultiLang_arm64.dylib"
 
-echo "[2/3] Compiling x86_64 slice..."
+echo "[2/4] Compiling x86_64 slice..."
 /usr/bin/clang++ -arch x86_64 "${COMMON_FLAGS[@]}" "${SOURCES[@]}" \
     -o "$BUILD_DIR/libDiscoMultiLang_x86_64.dylib"
 
-echo "[3/3] Creating Universal binary and ad-hoc signing..."
+echo "[3/4] Creating Universal dylib and ad-hoc signing..."
 /usr/bin/lipo -create \
     "$BUILD_DIR/libDiscoMultiLang_arm64.dylib" \
     "$BUILD_DIR/libDiscoMultiLang_x86_64.dylib" \
@@ -44,7 +44,29 @@ echo "[3/3] Creating Universal binary and ad-hoc signing..."
 rm -f "$BUILD_DIR/libDiscoMultiLang_arm64.dylib" "$BUILD_DIR/libDiscoMultiLang_x86_64.dylib"
 /usr/bin/codesign --force --sign - "$BUILD_DIR/libDiscoMultiLang.dylib"
 
+echo "[4/4] Compiling Universal Steam launcher wrapper..."
+LAUNCHER_FLAGS=(
+    -std=c++17
+    -fobjc-arc
+    -O2
+    -Wall
+    -Wextra
+    -mmacosx-version-min=11.0
+    -framework Foundation
+)
+/usr/bin/clang++ -arch arm64 "${LAUNCHER_FLAGS[@]}" "$ROOT_DIR/src/steam_launcher.mm" \
+    -o "$BUILD_DIR/disco_steam_launcher_arm64"
+/usr/bin/clang++ -arch x86_64 "${LAUNCHER_FLAGS[@]}" "$ROOT_DIR/src/steam_launcher.mm" \
+    -o "$BUILD_DIR/disco_steam_launcher_x86_64"
+/usr/bin/lipo -create \
+    "$BUILD_DIR/disco_steam_launcher_arm64" \
+    "$BUILD_DIR/disco_steam_launcher_x86_64" \
+    -output "$BUILD_DIR/disco_steam_launcher"
+rm -f "$BUILD_DIR/disco_steam_launcher_arm64" "$BUILD_DIR/disco_steam_launcher_x86_64"
+/usr/bin/codesign --force --sign - "$BUILD_DIR/disco_steam_launcher"
+
 echo ""
 echo "Build succeeded:"
 file "$BUILD_DIR/libDiscoMultiLang.dylib"
-ls -lh "$BUILD_DIR/libDiscoMultiLang.dylib"
+file "$BUILD_DIR/disco_steam_launcher"
+ls -lh "$BUILD_DIR/libDiscoMultiLang.dylib" "$BUILD_DIR/disco_steam_launcher"
