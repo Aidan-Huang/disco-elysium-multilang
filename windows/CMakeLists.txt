@@ -10,14 +10,26 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(FetchContent)
 
-# 1. MinHook (v1.3.3)
+# 1. MinHook (v1.3.3) - populate sources and build static lib directly with matching CRT
 FetchContent_Declare(
     minhook
     GIT_REPOSITORY https://github.com/TsudaKageyu/minhook.git
     GIT_TAG        v1.3.3
     GIT_SHALLOW    TRUE
 )
-FetchContent_MakeAvailable(minhook)
+FetchContent_GetProperties(minhook)
+if(NOT minhook_POPULATED)
+    FetchContent_Populate(minhook)
+endif()
+
+add_library(minhook_lib STATIC
+    ${minhook_SOURCE_DIR}/src/buffer.c
+    ${minhook_SOURCE_DIR}/src/hook.c
+    ${minhook_SOURCE_DIR}/src/trampoline.c
+    ${minhook_SOURCE_DIR}/src/hde/hde64.c
+)
+target_include_directories(minhook_lib PUBLIC ${minhook_SOURCE_DIR}/include)
+target_compile_definitions(minhook_lib PRIVATE WIN32_LEAN_AND_MEAN)
 
 # 2. Dear ImGui (v1.91.5)
 FetchContent_Declare(
@@ -89,7 +101,7 @@ else()
 endif()
 
 target_link_libraries(version PRIVATE
-    minhook
+    minhook_lib
     imgui_dx11
     nlohmann_json::nlohmann_json
     d3d11
