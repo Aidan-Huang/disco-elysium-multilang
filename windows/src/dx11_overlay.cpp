@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -47,6 +48,7 @@ enum class ActionKind {
     SelectNoneCycle,
     SetShowToast,
     SetEnableGamepad,
+    SetUiScale,
     StartRecordKey,
     StartRecordPad,
     ClearCurrentRecording,
@@ -61,6 +63,7 @@ struct PendingAction {
     std::string strArg2;
     int intArg = 0;
     bool boolArg = false;
+    float floatArg = 0.0f;
 };
 
 struct UiSnapshot {
@@ -252,6 +255,12 @@ void ProcessPendingActionsOnMainThread() {
             }
             case ActionKind::SetEnableGamepad: {
                 ConfigManager::Instance().Config().enableGamepad = act.boolArg;
+                ConfigManager::Instance().Save();
+                SyncUiSnapshotFromMainThread();
+                break;
+            }
+            case ActionKind::SetUiScale: {
+                ConfigManager::Instance().Config().uiScale = act.floatArg;
                 ConfigManager::Instance().Save();
                 SyncUiSnapshotFromMainThread();
                 break;
@@ -612,7 +621,7 @@ void LoadUnicodeFonts(ImGuiIO& io) {
         u8"呼出隐藏本面板循环上一个下一个所有支持的勾加入直达键全选不显示右上角提示启用"
         u8"原生手柄组合配置目录恢复默认关闭未请按新释放确认完成冲突已自动解除正在请稍候"
         u8"游戏尚未初始化目标为空无法获取资源管理器失败错误已是该打开打开设置插件就绪"
-        u8"原版双语保持可用自动保存键盘测试切换中简体中文繁體中文日本語한국어"
+        u8"原版双语保持可用自动保存键盘测试切换中简体中文繁體中文日本語한국어界面缩放"
     );
 
     static ImVector<ImWchar> ranges;
@@ -647,12 +656,13 @@ void LoadUnicodeFonts(ImGuiIO& io) {
         "Z:\\usr\\share\\fonts\\noto-cjk\\NotoSansCJK-Regular.ttc",
     };
 
+    constexpr float kBaseFontPx = 36.0f;
     ImFont* baseFont = nullptr;
     for (const char* p : latinCandidates) {
         if (FileExists(p)) {
-            baseFont = io.Fonts->AddFontFromFileTTF(p, 18.0f, nullptr, ranges.Data);
+            baseFont = io.Fonts->AddFontFromFileTTF(p, kBaseFontPx, nullptr, ranges.Data);
             if (baseFont) {
-                LogInfo(std::string("Loaded base UI font: ") + p);
+                LogInfo(std::string("Loaded base UI font (36px HiDPI): ") + p);
                 break;
             }
         }
@@ -662,10 +672,10 @@ void LoadUnicodeFonts(ImGuiIO& io) {
         if (FileExists(p)) {
             ImFontConfig cfg;
             cfg.MergeMode = (baseFont != nullptr);
-            ImFont* f = io.Fonts->AddFontFromFileTTF(p, 18.0f, &cfg, ranges.Data);
+            ImFont* f = io.Fonts->AddFontFromFileTTF(p, kBaseFontPx, &cfg, ranges.Data);
             if (f) {
                 if (!baseFont) baseFont = f;
-                LogInfo(std::string("Loaded CJK UI font: ") + p);
+                LogInfo(std::string("Loaded CJK UI font (36px HiDPI): ") + p);
                 break;
             }
         }
@@ -675,9 +685,9 @@ void LoadUnicodeFonts(ImGuiIO& io) {
         if (FileExists(p)) {
             ImFontConfig cfg;
             cfg.MergeMode = (baseFont != nullptr);
-            ImFont* f = io.Fonts->AddFontFromFileTTF(p, 18.0f, &cfg, ranges.Data);
+            ImFont* f = io.Fonts->AddFontFromFileTTF(p, kBaseFontPx, &cfg, ranges.Data);
             if (f) {
-                LogInfo(std::string("Loaded Korean UI font: ") + p);
+                LogInfo(std::string("Loaded Korean UI font (36px HiDPI): ") + p);
                 break;
             }
         }
@@ -690,8 +700,42 @@ void LoadUnicodeFonts(ImGuiIO& io) {
     io.Fonts->Build();
 }
 
-void ApplyDiscoTheme() {
+float g_appliedScale = -1.0f;
+bool g_recenterPanel = false;
+
+float GetWindowDpiScale(HWND hwnd) {
+    using Fn_GetDpiForWindow = UINT(WINAPI*)(HWND);
+    static Fn_GetDpiForWindow pGetDpiForWindow = []() -> Fn_GetDpiForWindow {
+        HMODULE u32 = GetModuleHandleW(L"user32.dll");
+        return u32 ? reinterpret_cast<Fn_GetDpiForWindow>(GetProcAddress(u32, "GetDpiForWindow")) : nullptr;
+    }();
+    if (pGetDpiForWindow && hwnd) {
+        UINT dpi = pGetDpiForWindow(hwnd);
+        if (dpi >= 96 && dpi <= 480) {
+            return static_cast<float>(dpi) / 96.0f;
+        }
+    }
+    return 1.0f;
+}
+
+float ComputeEffectiveScale(float configuredScale, HWND hwnd, ImVec2 displaySize) {
+    float scale = configuredScale;
+    if (scale <= 0.01f) {
+        float dpiScale = GetWindowDpiScale(hwnd);
+        float resScale = (displaySize.y > 0.0f) ? (displaySize.y / 1080.0f) : 1.0f;
+        scale = std::max(dpiScale, resScale);
+        scale = std::round(scale * 4.0f) / 4.0f;
+        float maxFit = (displaySize.y > 0.0f) ? std::max(1.0f, (displaySize.y - 40.0f) / 640.0f) : 2.5f;
+        scale = std::clamp(scale, 1.0f, std::min(2.5f, maxFit));
+    } else {
+        scale = std::clamp(scale, 0.75f, 3.0f);
+    }
+    return scale;
+}
+
+void ApplyDiscoTheme(float scale) {
     ImGuiStyle& st = ImGui::GetStyle();
+    st = ImGuiStyle();
     st.WindowRounding = 8.0f;
     st.FrameRounding = 5.0f;
     st.ChildRounding = 6.0f;
@@ -723,6 +767,11 @@ void ApplyDiscoTheme() {
     c[ImGuiCol_HeaderHovered]    = ImVec4(0.34f, 0.26f, 0.14f, 0.95f);
     c[ImGuiCol_HeaderActive]     = ImVec4(0.45f, 0.32f, 0.12f, 1.00f);
     c[ImGuiCol_Separator]        = ImVec4(0.30f, 0.31f, 0.35f, 0.60f);
+
+    st.ScaleAllSizes(scale);
+    ImGui::GetIO().FontGlobalScale = scale / 2.0f;
+    g_appliedScale = scale;
+    g_recenterPanel = true;
 }
 
 void CreateRenderTarget(IDXGISwapChain* pSwapChain) {
@@ -741,7 +790,7 @@ void CleanupRenderTarget() {
     }
 }
 
-void RenderToast(const UiSnapshot& snap) {
+void RenderToast(const UiSnapshot& snap, float S) {
     if (!snap.toastActive) return;
 
     auto now = std::chrono::steady_clock::now();
@@ -764,9 +813,10 @@ void RenderToast(const UiSnapshot& snap) {
     alpha = std::clamp(alpha, 0.0f, 1.0f);
 
     ImGuiIO& io = ImGui::GetIO();
-    float w = 280.0f;
-    float h = 62.0f;
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - w - 24.0f, 24.0f), ImGuiCond_Always);
+    float w = 280.0f * S;
+    float h = 66.0f * S;
+    float margin = 24.0f * S;
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - w - margin, margin), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.90f * alpha);
 
@@ -784,17 +834,20 @@ void RenderToast(const UiSnapshot& snap) {
     ImGui::PopStyleVar();
 }
 
-void RenderSettingsPanel(const UiSnapshot& snap) {
+void RenderSettingsPanel(const UiSnapshot& snap, float S) {
     if (!snap.panelVisible) return;
 
     ImGuiIO& io = ImGui::GetIO();
-    float maxW = std::max(480.0f, io.DisplaySize.x - 40.0f);
-    float maxH = std::max(400.0f, io.DisplaySize.y - 40.0f);
-    float winW = std::min(snap.config.enableGamepad ? 760.0f : 620.0f, maxW);
-    float winH = std::min(620.0f, maxH);
+    float pad = 24.0f;
+    float maxW = std::max(460.0f, io.DisplaySize.x - pad * 2.0f);
+    float maxH = std::max(380.0f, io.DisplaySize.y - pad * 2.0f);
+    float winW = std::min((snap.config.enableGamepad ? 760.0f : 620.0f) * S, maxW);
+    float winH = std::min(620.0f * S, maxH);
 
     ImGui::SetNextWindowSize(ImVec2(winW, winH), ImGuiCond_Always);
-    ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - winW) * 0.5f, (io.DisplaySize.y - winH) * 0.5f), ImGuiCond_Appearing);
+    ImGuiCond posCond = g_recenterPanel ? ImGuiCond_Always : ImGuiCond_Appearing;
+    ImGui::SetNextWindowPos(ImVec2((io.DisplaySize.x - winW) * 0.5f, (io.DisplaySize.y - winH) * 0.5f), posCond);
+    g_recenterPanel = false;
 
     bool open = true;
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings;
@@ -803,7 +856,7 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
         const ImVec4 kMuted(0.60f, 0.62f, 0.67f, 1.0f);
         const ImVec4 kRecBg(0.45f, 0.29f, 0.09f, 1.0f);
 
-        // Header line: current language
+        // Header line: current language + UI Scale selector
         std::string curDisp = snap.currentLanguage.empty() ? u8"—" : snap.currentLanguage;
         for (const auto& l : snap.languages) {
             if (l.englishName == snap.currentLanguage) {
@@ -811,14 +864,60 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
                 break;
             }
         }
+        ImGui::AlignTextToFramePadding();
         ImGui::TextColored(kAmber, u8"当前语言: %s", curDisp.c_str());
+
+        struct ScaleOpt { const char* label; float value; };
+        static const ScaleOpt kScaleOpts[] = {
+            { u8"自动", 0.0f },
+            { "100%",   1.0f },
+            { "125%",   1.25f },
+            { "150%",   1.5f },
+            { "175%",   1.75f },
+            { "200%",   2.0f },
+            { "250%",   2.5f },
+        };
+        int curScaleIdx = 0;
+        for (int i = 0; i < static_cast<int>(sizeof(kScaleOpts) / sizeof(kScaleOpts[0])); ++i) {
+            if (std::fabs(snap.config.uiScale - kScaleOpts[i].value) < 0.05f) {
+                curScaleIdx = i;
+                break;
+            }
+        }
+        char curScalePreview[32];
+        if (curScaleIdx == 0) {
+            snprintf(curScalePreview, sizeof(curScalePreview), u8"自动 (%d%%)", static_cast<int>(std::round(S * 100.0f)));
+        } else {
+            snprintf(curScalePreview, sizeof(curScalePreview), "%s", kScaleOpts[curScaleIdx].label);
+        }
+
+        float scaleGroupW = 190.0f * S;
+        float rightEdge = ImGui::GetWindowContentRegionMax().x;
+        if (rightEdge > scaleGroupW + 180.0f * S) {
+            ImGui::SameLine(rightEdge - scaleGroupW);
+        }
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(kMuted, u8"缩放:");
         ImGui::SameLine();
-        ImGui::TextColored(kMuted, u8"  |  支持键盘与手柄组合键（Steam Deck 兼容）");
+        ImGui::SetNextItemWidth(128.0f * S);
+        if (ImGui::BeginCombo("##UiScale", curScalePreview)) {
+            for (int i = 0; i < static_cast<int>(sizeof(kScaleOpts) / sizeof(kScaleOpts[0])); ++i) {
+                bool sel = (i == curScaleIdx);
+                if (ImGui::Selectable(kScaleOpts[i].label, sel)) {
+                    PendingAction a;
+                    a.kind = ActionKind::SetUiScale;
+                    a.floatArg = kScaleOpts[i].value;
+                    EnqueueAction(std::move(a));
+                }
+                if (sel) ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
 
         // Status / Recording banner
         if (snap.recordMode != RecordMode::None) {
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.24f, 0.17f, 0.07f, 0.95f));
-            if (ImGui::BeginChild("##RecBanner", ImVec2(0, 44), true)) {
+            if (ImGui::BeginChild("##RecBanner", ImVec2(0, 44.0f * S), true)) {
                 if (snap.recordMode == RecordMode::Keyboard) {
                     ImGui::TextColored(kAmber, u8"正在录制「%s」键盘快捷键 — 请按下新键（Esc 取消，Delete 清除）",
                                        snap.recordTargetLabel.c_str());
@@ -829,7 +928,7 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
                     ImGui::TextColored(kAmber, u8"正在录制「%s」手柄快捷键: %s",
                                        snap.recordTargetLabel.c_str(), held.c_str());
                 }
-                ImGui::SameLine(ImGui::GetContentRegionAvail().x - 148.0f);
+                ImGui::SameLine(std::max(10.0f, ImGui::GetWindowContentRegionMax().x - 148.0f * S));
                 if (ImGui::SmallButton(u8"清除绑定")) {
                     EnqueueAction({ ActionKind::ClearCurrentRecording });
                 }
@@ -854,7 +953,7 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
             if (isRec) ImGui::PushStyleColor(ImGuiCol_Button, kRecBg);
             std::string txt = isRec ? u8"请按键…" : KeyComboToString(combo);
             ImGui::PushID(id);
-            if (ImGui::Button(txt.c_str(), ImVec2(126, 26))) {
+            if (ImGui::Button(txt.c_str(), ImVec2(126.0f * S, 26.0f * S))) {
                 EnqueueAction({ ActionKind::StartRecordKey, targetId, label });
             }
             ImGui::PopID();
@@ -866,7 +965,7 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
             if (isRec) ImGui::PushStyleColor(ImGuiCol_Button, kRecBg);
             std::string txt = isRec ? u8"按手柄键…" : GamepadComboToString(combo);
             ImGui::PushID(id);
-            if (ImGui::Button(txt.c_str(), ImVec2(142, 26))) {
+            if (ImGui::Button(txt.c_str(), ImVec2(142.0f * S, 26.0f * S))) {
                 EnqueueAction({ ActionKind::StartRecordPad, targetId, label });
             }
             ImGui::PopID();
@@ -876,9 +975,9 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
         int globalCols = snap.config.enableGamepad ? 3 : 2;
         if (ImGui::BeginTable("##GlobalTable", globalCols, ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn(u8"全局操作", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn(u8"键盘快捷键", ImGuiTableColumnFlags_WidthFixed, 134.0f);
+            ImGui::TableSetupColumn(u8"键盘快捷键", ImGuiTableColumnFlags_WidthFixed, 134.0f * S);
             if (snap.config.enableGamepad) {
-                ImGui::TableSetupColumn(u8"手柄组合键", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+                ImGui::TableSetupColumn(u8"手柄组合键", ImGuiTableColumnFlags_WidthFixed, 150.0f * S);
             }
             ImGui::TableHeadersRow();
 
@@ -904,24 +1003,24 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
 
         ImGui::Spacing();
         ImGui::TextUnformatted(u8"所有支持的语言（勾选加入循环 · 绑定直达键）");
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 140.0f);
+        ImGui::SameLine(std::max(10.0f, ImGui::GetWindowContentRegionMax().x - 146.0f * S));
         if (ImGui::SmallButton(u8"全选循环")) EnqueueAction({ ActionKind::SelectAllCycle });
         ImGui::SameLine();
         if (ImGui::SmallButton(u8"全不选")) EnqueueAction({ ActionKind::SelectNoneCycle });
 
         // Languages Scrollable Table
-        float footerReserve = 74.0f;
-        float listH = std::max(140.0f, ImGui::GetContentRegionAvail().y - footerReserve);
+        float footerReserve = 74.0f * S;
+        float listH = std::max(120.0f * S, ImGui::GetContentRegionAvail().y - footerReserve);
         if (ImGui::BeginChild("##LangList", ImVec2(0, listH), true)) {
             int cols = snap.config.enableGamepad ? 5 : 4;
             if (ImGui::BeginTable("##LangTable", cols, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-                ImGui::TableSetupColumn(u8"循环", ImGuiTableColumnFlags_WidthFixed, 38.0f);
+                ImGui::TableSetupColumn(u8"循环", ImGuiTableColumnFlags_WidthFixed, 42.0f * S);
                 ImGui::TableSetupColumn(u8"语言", ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableSetupColumn(u8"键盘直达", ImGuiTableColumnFlags_WidthFixed, 134.0f);
+                ImGui::TableSetupColumn(u8"键盘直达", ImGuiTableColumnFlags_WidthFixed, 134.0f * S);
                 if (snap.config.enableGamepad) {
-                    ImGui::TableSetupColumn(u8"手柄直达", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+                    ImGui::TableSetupColumn(u8"手柄直达", ImGuiTableColumnFlags_WidthFixed, 150.0f * S);
                 }
-                ImGui::TableSetupColumn(u8"操作", ImGuiTableColumnFlags_WidthFixed, 68.0f);
+                ImGui::TableSetupColumn(u8"操作", ImGuiTableColumnFlags_WidthFixed, 68.0f * S);
                 ImGui::TableHeadersRow();
 
                 for (size_t i = 0; i < snap.languages.size(); ++i) {
@@ -976,10 +1075,10 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
                     ImGui::TableNextColumn();
                     if (isCur) {
                         ImGui::BeginDisabled();
-                        ImGui::Button(u8"使用中", ImVec2(60, 26));
+                        ImGui::Button(u8"使用中", ImVec2(60.0f * S, 26.0f * S));
                         ImGui::EndDisabled();
                     } else {
-                        if (ImGui::Button(u8"切换", ImVec2(60, 26))) {
+                        if (ImGui::Button(u8"切换", ImVec2(60.0f * S, 26.0f * S))) {
                             EnqueueAction({ ActionKind::SwitchLanguage, lang.englishName });
                         }
                     }
@@ -1010,16 +1109,16 @@ void RenderSettingsPanel(const UiSnapshot& snap) {
             EnqueueAction(std::move(a));
         }
 
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 230.0f);
-        if (ImGui::Button(u8"配置目录", ImVec2(76, 26))) {
+        ImGui::SameLine(std::max(10.0f, ImGui::GetWindowContentRegionMax().x - 236.0f * S));
+        if (ImGui::Button(u8"配置目录", ImVec2(76.0f * S, 26.0f * S))) {
             EnqueueAction({ ActionKind::OpenConfigDir });
         }
         ImGui::SameLine();
-        if (ImGui::Button(u8"恢复默认", ImVec2(76, 26))) {
+        if (ImGui::Button(u8"恢复默认", ImVec2(76.0f * S, 26.0f * S))) {
             EnqueueAction({ ActionKind::ResetDefaults });
         }
         ImGui::SameLine();
-        if (ImGui::Button(u8"关闭", ImVec2(64, 26))) {
+        if (ImGui::Button(u8"关闭", ImVec2(64.0f * S, 26.0f * S))) {
             EnqueueAction({ ActionKind::HidePanel });
         }
 
@@ -1050,8 +1149,8 @@ HRESULT WINAPI HookedPresent(IDXGISwapChain* pSwapChain, UINT syncInterval, UINT
             io.IniFilename = nullptr;
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
 
-            ApplyDiscoTheme();
             LoadUnicodeFonts(io);
+            ApplyDiscoTheme(1.0f);
 
             ImGui_ImplWin32_Init(g_gameHwnd);
             ImGui_ImplDX11_Init(g_device, g_context);
@@ -1082,10 +1181,16 @@ HRESULT WINAPI HookedPresent(IDXGISwapChain* pSwapChain, UINT syncInterval, UINT
 
             ImGui_ImplDX11_NewFrame();
             ImGui_ImplWin32_NewFrame();
+
+            float effectiveScale = ComputeEffectiveScale(snap.config.uiScale, g_gameHwnd, io.DisplaySize);
+            if (std::fabs(effectiveScale - g_appliedScale) > 0.01f) {
+                ApplyDiscoTheme(effectiveScale);
+            }
+
             ImGui::NewFrame();
 
-            RenderToast(snap);
-            RenderSettingsPanel(snap);
+            RenderToast(snap, effectiveScale);
+            RenderSettingsPanel(snap, effectiveScale);
 
             ImGui::Render();
             g_context->OMSetRenderTargets(1, &g_mainRtv, nullptr);

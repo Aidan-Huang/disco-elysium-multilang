@@ -214,6 +214,10 @@ void ConfigManager::Load(const std::vector<LanguageInfo>& supportedLanguages) {
             config_.padCycleNext = JsonToGamepadCombo(root["padCycleNext"], config_.padCycleNext);
 
         config_.showToast = root.value("showToast", config_.showToast);
+        config_.uiScale = root.value("uiScale", config_.uiScale);
+        if (config_.uiScale < 0.0f || config_.uiScale > 3.0f) {
+            config_.uiScale = 0.0f;
+        }
 
         if (root.contains("languageHotkeys") && root["languageHotkeys"].is_object()) {
             for (auto& [k, v] : root["languageHotkeys"].items()) {
@@ -269,6 +273,7 @@ void ConfigManager::Save() const {
             {"padCyclePrev", GamepadComboToJson(config_.padCyclePrev)},
             {"padCycleNext", GamepadComboToJson(config_.padCycleNext)},
             {"showToast", config_.showToast},
+            {"uiScale", config_.uiScale},
             {"languageHotkeys", langKeys},
             {"languageGamepadHotkeys", langPads},
             {"cycleLanguages", cycleArr}

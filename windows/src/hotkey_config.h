@@ -70,6 +70,7 @@ struct PluginConfig {
     GamepadCombo padCycleNext{ kPadLB | kPadRB | kPadDpadRight };
 
     bool showToast = true;
+    float uiScale = 0.0f;     // 0.0f = Auto (DPI + resolution aware), else 1.0f..2.5f
 
     std::map<std::string, KeyCombo> languageHotkeys;
     std::map<std::string, GamepadCombo> languageGamepadHotkeys;
